@@ -1,0 +1,158 @@
+import tkinter as tk 
+from tkinter import ttk
+import requests
+import sounddevice as sd
+import scipy.io.wavfile as wav
+import speech_recognition as sr
+import tempfile
+import pyttsx3
+import os
+
+root = tk.Tk()
+root.title("Common Ground")
+
+icon = tk.PhotoImage(file="commongroundicon.png")
+root.iconphoto(True, icon)
+
+window_width, window_height = 600, 650
+screen_width = root.winfo_screenwidth()
+screen_height = root.winfo_screenheight()
+
+pos_x = (screen_width - window_width) // 2 
+pos_y = (screen_height - window_height) // 2
+
+
+root.geometry(f"{window_width}x{window_height}+{pos_x}+{pos_y}")
+
+languages = {
+    "English": "en",
+    "Spanish": "es",
+    "Portuguese": "pt",
+    "German": "de",
+    "Russian": "ru",
+    "French": "fr",
+    "Arabic": "ar"
+}
+
+recognizer = sr.Recognizer()
+engine = pyttsx3.init()
+
+text_box = tk.Text(root, height=10, width=60)
+text_box.pack(pady=20)
+
+translation_label = tk.Label (
+    root,
+    text = "Translation"
+)
+
+translation_label.pack(pady=5)
+
+translation_box = tk.Text(root, height= 10, width= 60)
+translation_box.pack(pady=20)
+
+def speak_translation():
+    translation = translation_box.get("1.0", tk.END).strip()
+
+    if translation:
+        engine.say(translation)
+        engine.runAndWait()
+
+
+speak_translation_button = tk.Button(
+    root,
+    text = "Say translation",
+    command = speak_translation
+)
+
+speak_translation_button.pack(pady=10)
+
+def translate_text(text, target_language):
+    url = "https://api.mymemory.translated.net/get"
+
+    params = {
+        "q": text,
+        "langpair": f"en|{target_language}"
+    }
+    response = requests.get(url, params=params)
+    response.raise_for_status()
+
+    result = response.json()
+
+    return result["responseData"]["translatedText"]
+
+def speech_to_text():
+    selected_language = language_choice.get()
+    target_language = languages[selected_language]
+
+    sample_rate = 44100
+    duration = 5
+
+    print("Listening, please wait,,,")
+
+    recording = sd.rec(
+        int(duration * sample_rate),
+        samplerate=sample_rate,
+        channels=1,
+        dtype="int16"
+    )
+
+    sd.wait()
+
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as file:
+        filename = file.name
+
+    wav.write(filename, sample_rate, recording)
+
+    with sr.AudioFile(filename) as source:
+        audio = recognizer.record(source)
+
+    try:
+        text = recognizer.recognize_google(audio)
+
+        print("User said:", text)
+
+        text_box.delete("1.0", tk.END)
+        text_box.insert(tk.END, text)
+
+        translation = translate_text(text, target_language)
+
+        translation_box.delete("1.0", tk.END)
+        translation_box.insert(tk.END, translation)
+
+    except sr.UnknownValueError:
+        print("Speech misunderstood")
+
+    except sr.RequestError:
+        print("There was an error connecting to speech recognition service, please try again.")
+
+    os.remove(filename)
+
+language_label = tk.Label(
+    root,
+    text="Preferred language"
+)
+
+language_label.pack(pady=5)
+
+language_choice = tk.StringVar()
+
+language_menu = ttk.Combobox(
+    root,
+    textvariable=language_choice,
+    values=list(languages.keys()),
+    state="readonly"
+)
+
+language_menu.pack(pady=5)
+
+language_menu.set("English")
+
+speak_button = tk.Button(
+    root,
+    text= "Talk",
+    command=speech_to_text
+)
+
+speak_button.pack(pady=20)
+
+root.mainloop()
